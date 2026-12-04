@@ -41,13 +41,13 @@ ALIASES = {
  "throttle":["throttle","gas","accelerator","throttleinput"],
  "brake":["brake","brakeinput","brakes"],
  "steer":["steer","steering","steerangle","steeringangle"],
- "rpm":["rpm","engine_rpm","enginerpm"],
+ "rpm":["rpm","engine_rpm","enginerpm","enginerevs"],
  "gear":["gear","currentgear"],
- "latg":["latg","lateralaccel","lateralacceleration","accellat"],
- "longg":["longg","longitudinalaccel","longitudinalacceleration","accellong"],
- "x":["worldpositionx","positionx","posx","x","carx"],
- "y":["worldpositionz","worldpositiony","positionz","positiony","posz","y","cary"],
- "lap":["lap","lapnumber","lapid","currentlap"],
+ "latg":["latg","lateralaccel","lateralacceleration","accellat","gforcelatitudinal"],
+ "longg":["longg","longitudinalaccel","longitudinalacceleration","accellong","gforcelongitudinal"],
+ "x":["worldpositionx","positionx","posx","x","xm","carx"],
+ "y":["worldpositionz","positionz","posz","z","zm","worldpositiony","positiony","posy","y","ym","cary"],
+ "lap":["lapnumber","lapid","lapint"],
  "driver":["driver","drivername","name"]
 }
 def guess_col(cols, key):
@@ -64,8 +64,21 @@ def num(s):
 
 def clean_csv(file):
     raw=file.getvalue()
-    try: df=pd.read_csv(io.BytesIO(raw), sep=None, engine="python")
-    except Exception: df=pd.read_csv(io.BytesIO(raw))
+    # Some Assetto Corsa exporters prepend session/setup metadata before
+    # the actual telemetry table. Detect the channel-header row.
+    text=raw.decode("utf-8-sig", errors="replace")
+    lines=text.splitlines()
+    header_idx=None
+    for i,line in enumerate(lines[:100]):
+        low=line.lower()
+        if "lapdistance" in low and "speed" in low and ("throttle" in low or "brake" in low):
+            header_idx=i
+            break
+    if header_idx is not None:
+        df=pd.read_csv(io.BytesIO(raw), skiprows=header_idx)
+    else:
+        try: df=pd.read_csv(io.BytesIO(raw), sep=None, engine="python")
+        except Exception: df=pd.read_csv(io.BytesIO(raw))
     df=df.dropna(axis=1,how="all").dropna(axis=0,how="all")
     df.columns=[str(c).strip() for c in df.columns]
     return df, hashlib.sha256(raw).hexdigest()
